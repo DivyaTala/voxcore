@@ -24,21 +24,21 @@ decimator (with the analog model in the loop) against Python, and the core
 instruction-by-instruction against an ISS.
 
 ```
- MEMS mic / codec                         VoxCore
- ───────────────     ┌─────────────────────────────────────────────────────────┐
-  I2S SCK/WS/SD ───▶ │ i2s_rx ─┐                                               │
-                     │ (2FF CDC)├▶ mfcc_engine ─▶ feature RAM ─▶ nn_engine      │
- PDM mic (analog ΣΔ) │         │   window·FFT·mel  490×int8      8-lane MAC     │
-  pdm_clk ◀──────────│ pdm_rx ─┘   log2·DCT·norm                 argmax         │
-  pdm_dat ──────────▶│ CIC4÷32 · FIR95÷2 → 16 kHz PCM                            │
-                     │        └──────────── voice_apb (regs) ───────────┘       │
-                     │                         │ APB                           │
-                     │  vc_rv32i ── apb_bridge ┼── uart_apb ──▶ UART TX         │
-                     │  5-stage  │   16 KB     └── gpio_apb ◀─▶ button / LEDs   │
-                     │  RV32I    │   dual-port SRAM (I-port + D-port)           │
-                     │     │PCPI                                               │
-                     │  VC.MAC  (vc.mac / vc.dot4 custom-0 instructions)       │
-                     └─────────────────────────────────────────────────────────┘
+ MEMS mic / codec                          VoxCore
+                     +------------------------------------------------------------+
+  I2S SCK/WS/SD ---> | i2s_rx --+                                                 |
+                     | (2FF CDC)+--> mfcc_engine --> feature RAM --> nn_engine    |
+ PDM mic (analog SD) |          |    window.FFT.mel   490 x int8    8-lane MAC    |
+  pdm_clk <--------- | pdm_rx --+    log2.DCT.norm                 argmax         |
+  pdm_dat ---------> | CIC4 /32 . FIR95 /2 -> 16 kHz PCM                          |
+                     |        +------------ voice_apb (regs) ------------+        |
+                     |                         | APB                              |
+                     |  vc_rv32i -- apb_bridge -+-- uart_apb --> UART TX          |
+                     |  5-stage  |   16 KB     +-- gpio_apb <-> button / LEDs     |
+                     |  RV32I    |   dual-port SRAM (I-port + D-port)             |
+                     |     | PCPI                                                 |
+                     |  VC.MAC  (vc.mac / vc.dot4 custom-0 instructions)          |
+                     +------------------------------------------------------------+
 ```
 
 **Datasheet:** [`docs/VoxCore_VC1_Datasheet.docx`](docs/VoxCore_VC1_Datasheet.docx): features, pinout, memory map, registers, ISA extension, performance and verification summary.
@@ -285,10 +285,10 @@ Design decisions:
 | Digital | Decimation filter: low-pass, then reduce the rate 64× to 16 kHz 16-bit PCM | `rtl/periph/pdm_rx.sv`: synthesizable RTL |
 
 ```
- analog (RNM)                                   digital RTL (pdm_rx)
- u ─►(+)─► ∫ ─►(+)─► ∫ ─► comparator ─┬─► pdm_dat ─► 2FF ─► CIC4 ÷32 ─► FIR95 ÷2 ─► PCM 16 kHz
-      ▲−        ▲−                   │              (1.024 MHz)  (32 kHz)
-      └─────────┴──── 1-bit DAC ◄────┘     pdm_clk ◄── clock divider (f_clk / PDM_DIV)
+Analog (RNM)                                   Digital RTL (pdm_rx)
+ u -->(+)--> INT -->(+)--> INT --> comparator --+--> pdm_dat --> 2FF --> CIC4 /32 --> FIR95 /2 --> PCM 16 kHz
+       ^ -         ^ -                          |            (1.024 MHz)          (32 kHz)
+       +-----------+------ 1-bit DAC <----------+      pdm_clk <-- clock divider (f_clk / PDM_DIV)
 ```
 
 ![noise shaping](docs/fig_pdm_spectrum.png)
